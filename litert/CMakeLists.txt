@@ -220,15 +220,15 @@ if(NOT EXISTS "${TFLITE_BUILD_DIR}/libtensorflow-lite.a")
                 -DTFLITE_ENABLE_XNNPACK=ON
                 -DTFLITE_ENABLE_GPU=ON
                 -DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE}
+                -DBUILD_SHARED_LIBS=${LITERT_BUILD_SHARED_LIBS}
+                -DTENSORFLOW_SOURCE_DIR=${TENSORFLOW_SOURCE_DIR}
                 ${_tflite_extra_args}
             WORKING_DIRECTORY "${TFLITE_BUILD_DIR}"
             RESULT_VARIABLE TFLITE_CONFIGURE_RESULT
-            OUTPUT_VARIABLE TFLITE_CONFIGURE_OUTPUT
-            ERROR_VARIABLE TFLITE_CONFIGURE_ERROR
         )
 
         if(NOT TFLITE_CONFIGURE_RESULT EQUAL 0)
-            message(FATAL_ERROR "Failed to configure TFLite:\n${TFLITE_CONFIGURE_ERROR}")
+            message(FATAL_ERROR "Failed to configure TFLite.")
         endif()
 
         # In this build. TFLite requires FlatBuffers 25.9.23.
@@ -266,12 +266,10 @@ if(NOT EXISTS "${TFLITE_BUILD_DIR}/libtensorflow-lite.a")
             COMMAND ${CMAKE_COMMAND} --build . --target tensorflow-lite -- -j
             WORKING_DIRECTORY "${TFLITE_BUILD_DIR}"
             RESULT_VARIABLE TFLITE_BUILD_RESULT
-            OUTPUT_QUIET
-            ERROR_VARIABLE TFLITE_BUILD_ERROR
         )
 
         if(NOT TFLITE_BUILD_RESULT EQUAL 0)
-            message(FATAL_ERROR "Failed to build TFLite:\n${TFLITE_BUILD_ERROR}")
+            message(FATAL_ERROR "Failed to build TFLite.")
         endif()
 
         message(STATUS "TFLite build completed successfully")
@@ -304,6 +302,10 @@ include_directories(
     ${CMAKE_CURRENT_SOURCE_DIR}/..
     ${TFLITE_SOURCE_DIR}
     ${TENSORFLOW_SOURCE_DIR}
+)
+
+link_directories(
+    ${TFLITE_BUILD_DIR}
 )
 
 list(APPEND CMAKE_MODULE_PATH "${TFLITE_SOURCE_DIR}/tools/cmake/modules")

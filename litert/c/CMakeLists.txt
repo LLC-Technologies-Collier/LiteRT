@@ -170,6 +170,8 @@ set(_litert_runtime_c_api_public_deps
 set(_litert_runtime_c_api_private_archives
     litert_c_api
     litert_runtime
+    litert_cc_api
+    litert_cc_options
     tensorflow-lite
     Threads::Threads
     "${TFLITE_BUILD_DIR}/pthreadpool/libpthreadpool.a"
