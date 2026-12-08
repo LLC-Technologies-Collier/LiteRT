@@ -60,10 +60,14 @@ LiteRtStatus LiteRtCreateEnvironment(int num_options,
       });
 
   if (has_gpu_options) {
+#if !defined(LITERT_DISABLE_GPU)
     LITERT_ASSIGN_OR_RETURN(
         auto gpu_env,
         litert::internal::GpuEnvironment::Create(env->GetOptions()));
     LITERT_RETURN_IF_ERROR(env->SetGpuEnvironment(std::move(gpu_env)));
+#else
+    return kLiteRtStatusErrorUnsupported;
+#endif  // !defined(LITERT_DISABLE_GPU)
   }
 
   *environment = env.release();
@@ -116,11 +120,15 @@ LiteRtStatus LiteRtGpuEnvironmentCreate(LiteRtEnvironment environment,
                                         const LiteRtEnvOption* options) {
   LITERT_RETURN_IF_ERROR(
       environment->AddOptions(absl::MakeSpan(options, num_options)));
+#if !defined(LITERT_DISABLE_GPU)
   LITERT_ASSIGN_OR_RETURN(
       auto gpu_env,
       litert::internal::GpuEnvironment::Create(environment->GetOptions()));
   LITERT_RETURN_IF_ERROR(environment->SetGpuEnvironment(std::move(gpu_env)));
   return kLiteRtStatusOk;
+#else
+  return kLiteRtStatusErrorUnsupported;
+#endif  // !defined(LITERT_DISABLE_GPU)
 }
 
 LiteRtStatus LiteRtEnvironmentSupportsClGlInterop(LiteRtEnvironment environment,
