@@ -13,6 +13,16 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+if(TFLITE_USE_SYSTEM_PACKAGES)
+  find_package(Eigen3 CONFIG QUIET)
+  if(Eigen3_FOUND)
+    set(EIGEN_FOUND TRUE)
+    set(EIGEN_LIBRARIES Eigen3::Eigen)
+    message(STATUS "Using system Eigen3 via find_package(CONFIG)")
+    return()
+  endif()
+endif()
+
 # tensorflow-lite uses find_package for this package, so override the system
 # installation and build from source instead.
 include(eigen)

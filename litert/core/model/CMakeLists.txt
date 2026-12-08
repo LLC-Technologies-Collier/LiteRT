@@ -69,8 +69,11 @@ elseif(TFLITE_BUILD_DIR AND EXISTS "${TFLITE_BUILD_DIR}/host_flatc/_deps/flatbuf
   set(FLATC_EXECUTABLE "${TFLITE_BUILD_DIR}/host_flatc/_deps/flatbuffers-build/flatc")
 endif()
 
-if(NOT FLATC_EXECUTABLE)
-  find_program(FLATC_EXECUTABLE NAMES flatc)
+if(NOT FLATC_EXECUTABLE AND LITERT_USE_SYSTEM_PACKAGES)
+  find_program(_litert_system_flatc NAMES flatc)
+  if(_litert_system_flatc)
+    set(FLATC_EXECUTABLE "${_litert_system_flatc}")
+  endif()
 endif()
 if(NOT FLATC_EXECUTABLE)
   include(FetchContent)

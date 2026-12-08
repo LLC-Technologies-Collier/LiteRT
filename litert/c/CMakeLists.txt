@@ -167,6 +167,12 @@ set(_litert_runtime_c_api_public_deps
     litert_cc_options
 )
 
+set(_litert_c_cpuinfo_dep "${TFLITE_BUILD_DIR}/_deps/cpuinfo-build/libcpuinfo.a")
+if(NOT EXISTS "${_litert_c_cpuinfo_dep}" AND TARGET cpuinfo::cpuinfo)
+  set(_litert_c_cpuinfo_dep "")
+  list(APPEND _litert_runtime_c_api_public_deps cpuinfo::cpuinfo)
+endif()
+
 set(_litert_runtime_c_api_private_archives
     litert_c_api
     litert_runtime
@@ -176,7 +182,7 @@ set(_litert_runtime_c_api_private_archives
     "${TFLITE_BUILD_DIR}/_deps/farmhash-build/libfarmhash.a"
     "${TFLITE_BUILD_DIR}/_deps/fft2d-build/libfft2d_fftsg2d.a"
     "${TFLITE_BUILD_DIR}/_deps/fft2d-build/libfft2d_fftsg.a"
-    "${TFLITE_BUILD_DIR}/_deps/cpuinfo-build/libcpuinfo.a"
+    ${_litert_c_cpuinfo_dep}
     "${TFLITE_BUILD_DIR}/libxnnpack-delegate.a"
     "${TFLITE_BUILD_DIR}/_deps/xnnpack-build/libXNNPACK.a"
     "${TFLITE_BUILD_DIR}/_deps/xnnpack-build/libxnnpack-microkernels-prod.a"

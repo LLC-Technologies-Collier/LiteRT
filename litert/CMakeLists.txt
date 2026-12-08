@@ -91,6 +91,10 @@ option(LITERT_AUTO_BUILD_TFLITE "Automatically build TFLite if not found" ON)
 option(LITERT_ENABLE_GPU "Enable GPU acceleration support" ON)
 option(LITERT_ENABLE_NPU "Enable NPU acceleration support" ON)
 option(LITERT_DISABLE_KLEIDIAI "Disable KleidiAI delegate when bundling host TFLite (default ON for Linux/macOS x86_64 hosts)" ${_litert_disable_kleidiai_default})
+option(LITERT_USE_SYSTEM_PACKAGES "Prefer system-installed packages via find_package() before FetchContent" OFF)
+if(LITERT_USE_SYSTEM_PACKAGES)
+  set(TFLITE_USE_SYSTEM_PACKAGES ON CACHE BOOL "Prefer system packages in TFLite" FORCE)
+endif()
 
 set(LITERT_HOST_C_COMPILER "" CACHE FILEPATH "Host C compiler used for helper host-side tools (e.g. FlatBuffers flatc)")
 set(LITERT_HOST_CXX_COMPILER "" CACHE FILEPATH "Host C++ compiler used for helper host-side tools (e.g. FlatBuffers flatc)")
@@ -133,6 +137,9 @@ if(NOT EXISTS "${TFLITE_BUILD_DIR}/libtensorflow-lite.a")
         # Configure TFLite
         message(STATUS "Configuring TFLite...")
         set(_tflite_extra_args -DCMAKE_POLICY_VERSION_MINIMUM=3.5)
+        if(LITERT_USE_SYSTEM_PACKAGES)
+          list(APPEND _tflite_extra_args -DTFLITE_USE_SYSTEM_PACKAGES=ON)
+        endif()
         if(LITERT_DISABLE_KLEIDIAI)
           list(APPEND _tflite_extra_args -DXNNPACK_ENABLE_KLEIDIAI=OFF)
           message(STATUS "Disabling KleidiAI for host ${CMAKE_SYSTEM_NAME}/${CMAKE_SYSTEM_PROCESSOR} (LITERT_DISABLE_KLEIDIAI=ON)")
@@ -218,7 +225,7 @@ if(NOT EXISTS "${TFLITE_BUILD_DIR}/libtensorflow-lite.a")
         execute_process(
             COMMAND ${CMAKE_COMMAND} "${TFLITE_SOURCE_DIR}"
                 -DTFLITE_ENABLE_XNNPACK=ON
-                -DTFLITE_ENABLE_GPU=ON
+                -DTFLITE_ENABLE_GPU=${LITERT_ENABLE_GPU}
                 -DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE}
                 ${_tflite_extra_args}
             WORKING_DIRECTORY "${TFLITE_BUILD_DIR}"
@@ -231,33 +238,36 @@ if(NOT EXISTS "${TFLITE_BUILD_DIR}/libtensorflow-lite.a")
             message(FATAL_ERROR "Failed to configure TFLite:\n${TFLITE_CONFIGURE_ERROR}")
         endif()
 
-        # In this build. TFLite requires FlatBuffers 25.9.23.
+        # In this build, TFLite requires FlatBuffers 25.9.23 unless schemas were
+        # regenerated out-of-tree by system flatc.
         set(FLATBUFFERS_REQUIRED_MAJOR 25)
         set(FLATBUFFERS_REQUIRED_MINOR 9)
         set(FLATBUFFERS_REQUIRED_REVISION 23)
         set(TF_SRC_DIR "${TFLITE_BUILD_DIR}/tensorflow-src")
         if(EXISTS "${TF_SRC_DIR}")
             _litert_overlay_converter_sources("${TF_SRC_DIR}")
-            file(GLOB_RECURSE TF_FB_GENERATED_HDRS
-                 "${TF_SRC_DIR}/tensorflow/*.h")
-            foreach(HDR IN LISTS TF_FB_GENERATED_HDRS)
-                file(READ "${HDR}" _cnt)
-                if(_cnt MATCHES "static_assert\\(FLATBUFFERS_VERSION_MAJOR")
-                    set(_new "${_cnt}")
-                    string(REGEX REPLACE "FLATBUFFERS_VERSION_MAJOR[ ]*==[ ]*[0-9]+"
-                           "FLATBUFFERS_VERSION_MAJOR == ${FLATBUFFERS_REQUIRED_MAJOR}"
-                           _new "${_new}")
-                    string(REGEX REPLACE "FLATBUFFERS_VERSION_MINOR[ ]*==[ ]*[0-9]+"
-                           "FLATBUFFERS_VERSION_MINOR == ${FLATBUFFERS_REQUIRED_MINOR}"
-                           _new "${_new}")
-                    string(REGEX REPLACE "FLATBUFFERS_VERSION_REVISION[ ]*==[ ]*[0-9]+"
-                           "FLATBUFFERS_VERSION_REVISION == ${FLATBUFFERS_REQUIRED_REVISION}"
-                           _new "${_new}")
-                    if(NOT _new STREQUAL _cnt)
-                        file(WRITE "${HDR}" "${_new}")
-                    endif()
-                endif()
-            endforeach()
+            if(NOT EXISTS "${TFLITE_BUILD_DIR}/generated_flatbuffers")
+              file(GLOB_RECURSE TF_FB_GENERATED_HDRS
+                   "${TF_SRC_DIR}/tensorflow/*.h")
+              foreach(HDR IN LISTS TF_FB_GENERATED_HDRS)
+                  file(READ "${HDR}" _cnt)
+                  if(_cnt MATCHES "static_assert\\(FLATBUFFERS_VERSION_MAJOR")
+                      set(_new "${_cnt}")
+                      string(REGEX REPLACE "FLATBUFFERS_VERSION_MAJOR[ ]*==[ ]*[0-9]+"
+                             "FLATBUFFERS_VERSION_MAJOR == ${FLATBUFFERS_REQUIRED_MAJOR}"
+                             _new "${_new}")
+                      string(REGEX REPLACE "FLATBUFFERS_VERSION_MINOR[ ]*==[ ]*[0-9]+"
+                             "FLATBUFFERS_VERSION_MINOR == ${FLATBUFFERS_REQUIRED_MINOR}"
+                             _new "${_new}")
+                      string(REGEX REPLACE "FLATBUFFERS_VERSION_REVISION[ ]*==[ ]*[0-9]+"
+                             "FLATBUFFERS_VERSION_REVISION == ${FLATBUFFERS_REQUIRED_REVISION}"
+                             _new "${_new}")
+                      if(NOT _new STREQUAL _cnt)
+                          file(WRITE "${HDR}" "${_new}")
+                      endif()
+                  endif()
+              endforeach()
+            endif()
         endif()
 
         # Build TFLite
@@ -299,6 +309,9 @@ endif()
 message(STATUS "Using TensorFlow source directory: ${TENSORFLOW_SOURCE_DIR}")
 
 # Include directories
+if(EXISTS "${TFLITE_BUILD_DIR}/generated_flatbuffers")
+    include_directories(BEFORE "${TFLITE_BUILD_DIR}/generated_flatbuffers")
+endif()
 include_directories(
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/..
@@ -318,13 +331,27 @@ if(EXISTS "${TFLITE_BUILD_DIR}/FP16-source/include")
 endif()
 
 # Find FlatBuffers
-find_package(flatbuffers QUIET
-    PATHS
-      ${TFLITE_BUILD_DIR}/_deps/flatbuffers-build
-      ${TFLITE_BUILD_DIR}/flatbuffers/CMake
-      ${TFLITE_BUILD_DIR}/flatbuffers-flatc/lib/cmake/flatbuffers
-    NO_DEFAULT_PATH
-)
+if(LITERT_USE_SYSTEM_PACKAGES)
+  find_package(flatbuffers 24.3.25 CONFIG QUIET)
+  if(NOT flatbuffers_FOUND)
+    find_package(Flatbuffers 24.3.25 CONFIG QUIET)
+  endif()
+  if(NOT flatbuffers_FOUND AND NOT Flatbuffers_FOUND)
+    find_package(FlatBuffers 24.3.25 CONFIG QUIET)
+  endif()
+  if((flatbuffers_FOUND OR Flatbuffers_FOUND OR FlatBuffers_FOUND) AND TARGET flatbuffers::flatbuffers_shared AND NOT TARGET flatbuffers::flatbuffers)
+    add_library(flatbuffers::flatbuffers ALIAS flatbuffers::flatbuffers_shared)
+  endif()
+endif()
+if(NOT TARGET flatbuffers::flatbuffers)
+  find_package(flatbuffers QUIET
+      PATHS
+        ${TFLITE_BUILD_DIR}/_deps/flatbuffers-build
+        ${TFLITE_BUILD_DIR}/flatbuffers/CMake
+        ${TFLITE_BUILD_DIR}/flatbuffers-flatc/lib/cmake/flatbuffers
+      NO_DEFAULT_PATH
+  )
+endif()
 
 if(NOT TARGET flatbuffers::flatbuffers)
   add_library(flatbuffers::flatbuffers STATIC IMPORTED)
@@ -340,12 +367,19 @@ find_package(absl REQUIRED)
 if(NOT TARGET tensorflow-lite)
   if(EXISTS "${TFLITE_BUILD_DIR}/libtensorflow-lite.a")
     add_library(tensorflow-lite STATIC IMPORTED)
+    set(_litert_cpuinfo_lib "${TFLITE_BUILD_DIR}/_deps/cpuinfo-build/libcpuinfo.a")
+    if(NOT EXISTS "${_litert_cpuinfo_lib}")
+      find_package(cpuinfo CONFIG QUIET)
+      if(TARGET cpuinfo::cpuinfo)
+        set(_litert_cpuinfo_lib cpuinfo::cpuinfo)
+      endif()
+    endif()
     set(_litert_tflite_link_libs
       "${TFLITE_BUILD_DIR}/pthreadpool/libpthreadpool.a"
       "${TFLITE_BUILD_DIR}/_deps/farmhash-build/libfarmhash.a"
       "${TFLITE_BUILD_DIR}/_deps/fft2d-build/libfft2d_fftsg2d.a"
       "${TFLITE_BUILD_DIR}/_deps/fft2d-build/libfft2d_fftsg.a"
-      "${TFLITE_BUILD_DIR}/_deps/cpuinfo-build/libcpuinfo.a"
+      ${_litert_cpuinfo_lib}
       "${TFLITE_BUILD_DIR}/libxnnpack-delegate.a"
       "${TFLITE_BUILD_DIR}/_deps/xnnpack-build/libXNNPACK.a"
       "${TFLITE_BUILD_DIR}/_deps/xnnpack-build/libxnnpack-microkernels-prod.a"
@@ -390,7 +424,7 @@ if(NOT TARGET tensorflow-lite)
       "${TFLITE_BUILD_DIR}/_deps/ruy-build/ruy/libruy_trmul.a"
       "${TFLITE_BUILD_DIR}/_deps/ruy-build/ruy/libruy_tune.a"
       "${TFLITE_BUILD_DIR}/_deps/ruy-build/ruy/libruy_wait.a"
-      "${TFLITE_BUILD_DIR}/_deps/flatbuffers-build/libflatbuffers.a"
+      flatbuffers::flatbuffers
     )
     # On Linux/Android, use RESCAN to handle circular dependencies between static libs.
     # On macOS (AppleClang), the linker handles library ordering automatically, so we

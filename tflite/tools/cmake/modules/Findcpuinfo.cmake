@@ -13,4 +13,15 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+if(TFLITE_USE_SYSTEM_PACKAGES)
+  find_package(cpuinfo CONFIG QUIET)
+  if(cpuinfo_FOUND)
+    if(TARGET cpuinfo::cpuinfo AND NOT TARGET cpuinfo)
+      add_library(cpuinfo ALIAS cpuinfo::cpuinfo)
+    endif()
+    message(STATUS "Using system cpuinfo via find_package(CONFIG)")
+    return()
+  endif()
+endif()
+
 include(cpuinfo)
